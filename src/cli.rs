@@ -7,10 +7,7 @@ pub const DEFAULT_HTTP_HOST: &str = "127.0.0.1";
 pub const DEFAULT_HTTP_PORT: u16 = 3031;
 
 #[derive(Debug, Parser)]
-#[command(
-    name = "teams-mcp",
-    about = "Local read-only tools for Microsoft Teams"
-)]
+#[command(name = "teams", about = "Microsoft Teams chats and channels")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -18,6 +15,8 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    #[command(flatten)]
+    Operation(crate::mcp::Operation),
     /// Open a dedicated browser profile and wait for a normal Microsoft Teams login.
     Login,
     /// Read and print a small authenticated Teams overview.
