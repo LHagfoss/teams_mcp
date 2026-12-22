@@ -73,13 +73,15 @@ impl TeamsServer {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct ListPageRequest {
     /// 1-based page. Defaults to 1.
     #[serde(default)]
+    #[arg(long)]
     pub page: Option<u32>,
     /// Items per page. Defaults to 50, max 200.
     #[serde(default)]
+    #[arg(long)]
     pub page_size: Option<u32>,
 }
 
@@ -107,82 +109,103 @@ fn paginate(
     result
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct TeamChannelsRequest {
     /// Optional exact visible team label. Omit to list channels currently visible in Teams.
     #[serde(default)]
+    #[arg(long)]
     pub team_name: Option<String>,
     /// 1-based page. Defaults to 1.
     #[serde(default)]
+    #[arg(long)]
     pub page: Option<u32>,
     /// Items per page. Defaults to 50, max 200.
     #[serde(default)]
+    #[arg(long)]
     pub page_size: Option<u32>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ChatMessagesRequest {
     /// Exact visible chat label.
+    #[arg(long)]
     pub chat_name: String,
     /// 1-based page, where page 1 contains the latest messages and higher pages move older.
     #[serde(default)]
+    #[arg(long)]
     pub page: Option<u32>,
     /// Messages per page. Defaults to 10 and is capped at 100.
     #[serde(default)]
+    #[arg(long)]
     pub page_size: Option<u32>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ChatMembersRequest {
     /// Exact visible chat label.
+    #[arg(long)]
     pub chat_name: String,
     /// 1-based page. Defaults to 1.
     #[serde(default)]
+    #[arg(long)]
     pub page: Option<u32>,
     /// Items per page. Defaults to 50, max 200.
     #[serde(default)]
+    #[arg(long)]
     pub page_size: Option<u32>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SendChatMessageRequest {
     /// Exact visible chat label.
+    #[arg(long)]
     pub chat_name: String,
     /// A single-line message to send.
+    #[arg(long)]
     pub message: String,
     /// Required to perform the external send. Omit or set false for a preview.
     #[serde(default)]
+    #[arg(long)]
     pub confirm: bool,
     /// Set true only when the user explicitly wants a new top-level message after a reply attempt failed.
     #[serde(default)]
+    #[arg(long)]
     pub allow_standalone_after_reply_failure: bool,
     /// Set true only when the user explicitly wants an existing composer draft cleared first.
     #[serde(default)]
+    #[arg(long)]
     pub clear_draft: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ReplyToChatMessageRequest {
     /// Exact visible chat label.
+    #[arg(long)]
     pub chat_name: String,
     /// The message_id returned by get_chat_messages.
+    #[arg(long)]
     pub message_id: String,
     /// A single-line message to send as a reply.
+    #[arg(long)]
     pub message: String,
     /// Required to perform the external send. Omit or set false for a preview.
     #[serde(default)]
+    #[arg(long)]
     pub confirm: bool,
     /// Set true only when the user explicitly wants an existing composer draft cleared first.
     #[serde(default)]
+    #[arg(long)]
     pub clear_draft: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(clap::Args, Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ClearChatDraftRequest {
     /// Exact visible chat label.
+    #[arg(long)]
     pub chat_name: String,
     /// Required to clear the visible Teams composer. Omit or set false for a preview.
     #[serde(default)]
+    #[arg(long)]
     pub confirm: bool,
 }
 
@@ -393,6 +416,59 @@ impl rmcp::ServerHandler for TeamsServer {
             )
             .with_instructions(INSTRUCTIONS)
     }
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub enum Operation {
+    Overview,
+    ListTeams(ListPageRequest),
+    ListChannels(TeamChannelsRequest),
+    ListChats(ListPageRequest),
+    ListChatMembers(ChatMembersRequest),
+    GetChatMessages(ChatMessagesRequest),
+    SendChatMessage(SendChatMessageRequest),
+    ReplyToChatMessage(ReplyToChatMessageRequest),
+    ClearChatDraft(ClearChatDraftRequest),
+}
+impl Operation {
+    pub async fn run(self) -> anyhow::Result<()> {
+        let server = TeamsServer::default();
+        let result = match self {
+            Operation::Overview => server.get_teams_overview().await,
+            Operation::ListTeams(args) => server.list_teams(Parameters(args)).await,
+            Operation::ListChannels(args) => server.list_channels(Parameters(args)).await,
+            Operation::ListChats(args) => server.list_chats(Parameters(args)).await,
+            Operation::ListChatMembers(args) => server.list_chat_members(Parameters(args)).await,
+            Operation::GetChatMessages(args) => server.get_chat_messages(Parameters(args)).await,
+            Operation::SendChatMessage(args) => server.send_chat_message(Parameters(args)).await,
+            Operation::ReplyToChatMessage(args) => {
+                server.reply_to_chat_message(Parameters(args)).await
+            }
+            Operation::ClearChatDraft(args) => server.clear_chat_draft(Parameters(args)).await,
+        };
+        let text = result
+            .content
+            .iter()
+            .filter_map(|block| block.as_text())
+            .map(|t| t.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        if result.is_error == Some(true) {
+            anyhow::bail!("{text}")
+        }
+        if let Some(value) = result.structured_content {
+            println!("{}", serde_json::to_string_pretty(&value)?);
+        } else {
+            println!("{text}");
+        }
+        Ok(())
+    }
+}
+#[test]
+fn terminal_commands_parse() {
+    use clap::{CommandFactory, Parser};
+    crate::cli::Cli::command().debug_assert();
+    assert!(crate::cli::Cli::try_parse_from(["app", "overview"]).is_ok());
 }
 
 pub async fn serve() -> Result<()> {

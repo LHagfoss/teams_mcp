@@ -63,3 +63,15 @@ cargo build
 ```
 
 Sending, replying, and clearing drafts are the only write operations currently supported. Drafts are preserved by default; clearing is explicit, and text inserted by a failed MCP send is cleaned up before the error is returned. The tools refuse empty, multiline, overlong, and ambiguous messages and use the visible Teams composer and Send control. A failed reply cannot silently fall back to a top-level send; `allow_standalone_after_reply_failure` must be set only when the user explicitly changes the request. Unicode text, including accented letters and emoji, is inserted through Chrome's text-input path rather than simulated key names. File downloads, edits/deletes, and Microsoft Graph integration are deliberately not included.
+
+## Terminal commands
+
+```sh
+nice -n 15 cargo install --path . --locked --jobs 1
+mkdir -p ~/.local/bin
+ln -s ~/.cargo/bin/teams-mcp ~/.local/bin/teams
+teams --help
+teams list-chats
+```
+
+Use `teams login` for initial setup and `teams overview` to check the session. Commands reuse the browser profile. Message writes require `--confirm`. Message arguments may appear in shell history.
